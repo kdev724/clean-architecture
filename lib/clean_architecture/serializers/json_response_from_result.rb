@@ -1,19 +1,25 @@
+# typed: strict
 # frozen_string_literal: true
 
 require 'clean_architecture/entities/failure_details'
 require 'clean_architecture/matchers/use_case_result'
 require 'clean_architecture/queries/http_failure_code'
 require 'clean_architecture/queries/http_success_code'
+require 'sorbet-runtime'
 
 module CleanArchitecture
   module Serializers
     class JsonResponseFromResult
-      def initialize(result, http_method, success_payload)
+      extend T::Sig
+
+      sig { params(result: Dry::Monads::Result[Entities::FailureDetails, T.untyped], http_method: String, success_payload_proc: T.proc.params(success_value: T.untyped).returns(T::Hash[T.untyped, T.untyped])).void }
+      def initialize(result, http_method, success_payload_proc)
         @result = result
         @http_method = http_method
-        @success_payload = success_payload
+        @success_payload_proc = success_payload_proc
       end
 
+      sig { returns(T::Hash[Symbol, T.untyped]) }
       def to_h
         {
           status: http_status_code,
@@ -23,6 +29,7 @@ module CleanArchitecture
 
       private
 
+      sig { returns(Symbol) }
       def http_status_code
         Matchers::UseCaseResult.call(@result) do |matcher|
           matcher.success { Queries::HttpSuccessCode.new(@http_method).to_sym }
@@ -32,24 +39,14 @@ module CleanArchitecture
         end
       end
 
+      sig { returns(T::Hash[Symbol, T.untyped]) }
       def json
         Matchers::UseCaseResult.call(@result) do |matcher|
-          matcher.success { success_payload }
+          matcher.success { |value| { data: @success_payload_proc.call(value) } }
           matcher.failure do |failure_details|
-            { jsonapi: json_api_version_hash, errors: [failure_details.message] }
+            { errors: [failure_details.message] }
           end
         end
-      end
-
-      def success_payload
-        {
-          jsonapi: json_api_version_hash,
-          data: @success_payload.data
-        }
-      end
-
-      def json_api_version_hash
-        { version: @success_payload.version }
       end
     end
   end

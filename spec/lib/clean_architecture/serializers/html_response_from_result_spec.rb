@@ -1,6 +1,6 @@
+# typed: false
 # frozen_string_literal: true
 
-require 'clean_architecture/serializers/html_response_from_result'
 require 'dry/monads/all'
 
 module CleanArchitecture
@@ -20,17 +20,23 @@ module CleanArchitecture
         end
 
         context do
-          let(:result) { Dry::Monads::Failure('something') }
+          let(:result) do
+            Dry::Monads::Failure(
+              Entities::FailureDetails.new(
+                message: 'fail!',
+                type: Entities::FailureType::Error
+              )
+            )
+          end
 
-          it { is_expected.to eq(error: 'something', status: :internal_server_error) }
+          it { is_expected.to eq(error: 'fail!', status: :internal_server_error) }
         end
 
         context do
           let(:failure_details) do
             Entities::FailureDetails.new(
               message: 'Unauthorized',
-              other_properties: {},
-              type: 'unauthorized'
+              type: Entities::FailureType::Unauthorized
             )
           end
           let(:result) { Dry::Monads::Failure(failure_details) }
@@ -42,8 +48,7 @@ module CleanArchitecture
           let(:failure_details) do
             Entities::FailureDetails.new(
               message: 'Something bad happened',
-              other_properties: {},
-              type: 'error'
+              type: Entities::FailureType::Error
             )
           end
           let(:result) { Dry::Monads::Failure(failure_details) }
